@@ -1,5 +1,6 @@
 # Python & Backend
 backend/.venv/
+mcp-server/.venv/
 backend/__pycache__/
 **/__pycache__/
 *.py[cod]
