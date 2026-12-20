@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: epochguard-backend
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        value: sqlite:///./epochguard.db
+      - key: EPOCHGUARD_API_KEY
+        value: eg_demo_key_2026
+      - key: CORS_ORIGINS
+        value: https://epoch-guard-psi.vercel.app,http://localhost:5173
