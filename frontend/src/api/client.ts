@@ -5,6 +5,7 @@ import type {
   ClockAdvanceResponse,
   EffectiveMnrlResponse,
   EmailAlertsListResponse,
+  GatewayAuditLogsResponse,
   HealthResponse,
   PrivacyMode,
   ProtectionMode,
@@ -145,4 +146,7 @@ export const api = {
     }),
 
   getBackupEmails: () => request<EmailAlertsListResponse>('/api/quicklife/emails'),
+
+  getGatewayAuditLogs: (limit = 50) =>
+    request<GatewayAuditLogsResponse>(`/api/gateway/audit-logs?limit=${limit}`),
 };

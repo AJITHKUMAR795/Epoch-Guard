@@ -2,12 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, X } from 'lucide-react';
 import { api, ApiError } from './api/client';
 import { CarrierSimulatorPanel } from './components/CarrierSimulatorPanel';
+import { ObservabilityDock, type ObservabilityTab } from './components/ObservabilityDock';
 import { QuickLifePhoneMockup } from './components/QuickLifePhoneMockup';
 import { TopControlBar } from './components/TopControlBar';
 import type {
   AuthOutcomeResponse,
   CarrierNumber,
   EffectiveMnrlResponse,
+  EmailAlert,
+  GatewayAuditLogItem,
+  NetworkTraceRecord,
   PrivacyMode,
   ProtectionMode,
   RequestOtpResponse,
@@ -34,13 +38,22 @@ export function App() {
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [carrierWarning, setCarrierWarning] = useState<string | null>(null);
 
+  const [observabilityTab, setObservabilityTab] = useState<ObservabilityTab>('inspector');
+  const [observabilityExpanded, setObservabilityExpanded] = useState(true);
+  const [traceHistory, setTraceHistory] = useState<NetworkTraceRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<GatewayAuditLogItem[]>([]);
+  const [emails, setEmails] = useState<EmailAlert[]>([]);
+  const [seenEmailCount, setSeenEmailCount] = useState(0);
+
   const refreshAll = useCallback(async () => {
     try {
-      const [health, numRes, mnrlRes, cfg] = await Promise.all([
+      const [health, numRes, mnrlRes, cfg, logsRes, emailsRes] = await Promise.all([
         api.getHealth(),
         api.getCarrierNumbers(),
         api.getEffectiveMnrl(),
         api.getQuickLifeConfig(),
+        api.getGatewayAuditLogs(50),
+        api.getBackupEmails(),
       ]);
       setBackendOnline(health.database_connected);
       setSimTime(numRes.simulated_current_time);
@@ -48,6 +61,8 @@ export function App() {
       setMnrl(mnrlRes);
       setProtectionMode(cfg.protection_mode);
       setPrivacyMode(cfg.privacy_mode);
+      setAuditLogs(logsRes.logs);
+      setEmails(emailsRes.emails);
     } catch (err) {
       setBackendOnline(false);
       const msg = err instanceof Error ? err.message : 'Unable to reach EpochGuard backend.';
@@ -115,12 +130,40 @@ export function App() {
       await refreshAll();
     });
 
+  const appendTrace = useCallback((phone: string, res: AuthOutcomeResponse) => {
+    setTraceHistory((prev) => [
+      {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        capturedAt: new Date().toISOString(),
+        phoneNumber: phone,
+        privacyMode: res.privacy_mode,
+        protectionMode: res.protection_mode,
+        accountStatus: res.account_status,
+        trace: res.network_trace,
+      },
+      ...prev,
+    ]);
+  }, []);
+
+  const unreadEmailCount =
+    observabilityTab === 'inbox' && observabilityExpanded
+      ? 0
+      : Math.max(0, emails.length - seenEmailCount);
+
+  useEffect(() => {
+    if (observabilityTab === 'inbox' && observabilityExpanded) {
+      setSeenEmailCount(emails.length);
+    }
+  }, [emails.length, observabilityTab, observabilityExpanded]);
+
   const handleResetDemo = () =>
     void runAction('reset-demo', async () => {
       await api.resetDemo();
       setAuthOutcome(null);
       setOtpPrompt(null);
       setCarrierWarning(null);
+      setTraceHistory([]);
+      setSeenEmailCount(0);
       setPhoneInput(HERO_NUMBER);
       setDeviceInput('OnePlus 12 (QuickLife Android v4.18)');
       setSelectedE164(HERO_NUMBER);
@@ -159,6 +202,7 @@ export function App() {
     void runAction('verify-otp', async () => {
       const res = await api.verifyOtp(phone, otp, device);
       setAuthOutcome(res);
+      appendTrace(phone, res);
       setOtpPrompt(null);
       await refreshAll();
     });
@@ -199,6 +243,7 @@ export function App() {
         setOtpPrompt(otpRes);
         const loginRes = await api.verifyOtp(HERO_NUMBER, otpRes.dev_otp, arjunDevice);
         setAuthOutcome(loginRes);
+        appendTrace(HERO_NUMBER, loginRes);
         setOtpPrompt(null);
       } else if (step === 2) {
         const latest = (await api.getCarrierNumbers()).numbers.find(
@@ -262,6 +307,7 @@ export function App() {
         const otpRes = await api.requestOtp(HERO_NUMBER, priyaDevice);
         const verifyRes = await api.verifyOtp(HERO_NUMBER, otpRes.dev_otp, priyaDevice);
         setAuthOutcome(verifyRes);
+        appendTrace(HERO_NUMBER, verifyRes);
         setOtpPrompt(null);
       }
       await refreshAll();
@@ -337,6 +383,34 @@ export function App() {
             }}
           />
         </div>
+
+        {/* Bottom Observability Drawers / Tabs */}
+        <ObservabilityDock
+          activeTab={observabilityTab}
+          isExpanded={observabilityExpanded}
+          privacyMode={privacyMode}
+          traceHistory={traceHistory}
+          auditLogs={auditLogs}
+          emails={emails}
+          unreadEmailCount={unreadEmailCount}
+          busyAction={busyAction}
+          onSelectTab={(tab) => {
+            setObservabilityTab(tab);
+            setObservabilityExpanded(true);
+            if (tab === 'inbox') {
+              setSeenEmailCount(emails.length);
+            }
+          }}
+          onToggleExpand={() => setObservabilityExpanded((prev) => !prev)}
+          onRefreshTelemetry={() => void runAction('refresh-telemetry', refreshAll)}
+          onRecoverArjunAccount={(backupEmail, pin) =>
+            handleVerifyPin({
+              backup_email: backupEmail,
+              pin,
+              device_name: 'Arjun Recovery Browser',
+            })
+          }
+        />
       </main>
     </div>
   );

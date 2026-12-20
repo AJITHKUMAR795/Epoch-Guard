@@ -167,3 +167,28 @@ export interface EmailAlertsListResponse {
   total: number;
   emails: EmailAlert[];
 }
+
+export interface GatewayAuditLogItem {
+  id: number;
+  timestamp: string;
+  phone_hash_prefix: string;
+  client_tier: string;
+  specified_date: string;
+  recycled_result: boolean;
+  privacy_mode: string;
+}
+
+export interface GatewayAuditLogsResponse {
+  total: number;
+  logs: GatewayAuditLogItem[];
+}
+
+export interface NetworkTraceRecord {
+  id: string;
+  capturedAt: string;
+  phoneNumber: string;
+  privacyMode: PrivacyMode;
+  protectionMode: ProtectionMode;
+  accountStatus: string;
+  trace: Record<string, unknown> | null;
+}
